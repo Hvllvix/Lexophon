@@ -1,67 +1,67 @@
 # Lexophon
 
-**Lexophon** est un projet de *Grapheme-to-Phoneme* (G2P) : à partir d'un mot anglais écrit, le modèle prédit sa prononciation sous forme de séquence de phonèmes CMU accentués.
+**Lexophon** is a *Grapheme-to-Phoneme* (G2P) machine learning project: given a written English word, the model predicts its pronunciation as a sequence of stressed CMU phonemes.
 
-> Exemple : `though` → `DH OW1`
+> Example: `though` → `DH OW1`
 
-Le projet compare deux architectures séquence-à-séquence entraînées sur exactement les mêmes données, afin de mesurer précisément l'apport du mécanisme d'attention :
+The project compares two sequence-to-sequence (Seq2Seq) architectures trained on identical data to precisely measure the benefit of the attention mechanism:
 
-| Modèle | Architecture |
-|--------|--------------|
-| **Modèle A** (référence) | Seq2Seq : encodeur BiLSTM, décodeur LSTM, contexte = dernier état de l'encodeur uniquement |
-| **Modèle B** (principal) | Seq2Seq + attention de Bahdanau : le décodeur consulte tous les états de l'encodeur à chaque pas |
+| Model | Architecture |
+|---|---|
+| **Model A** (Baseline) | Seq2Seq: BiLSTM encoder, LSTM decoder, context = final encoder state only |
+| **Model B** (Main) | Seq2Seq + Bahdanau attention: decoder attends to all encoder states at each step |
 
 ---
 
-## Table des matières
+## Table of Contents
 
-- [Structure du dépôt](#structure-du-dépôt)
-- [Données](#données)
+- [Repository Structure](#repository-structure)
+- [Data](#data)
 - [Pipeline](#pipeline)
 - [Installation](#installation)
-- [Utilisation](#utilisation)
-- [Métriques et évaluation](#métriques-et-évaluation)
-- [Gestion des homographes](#gestion-des-homographes)
-- [Limites](#limites)
-- [Licence et crédits](#licence-et-crédits)
+- [Usage](#usage)
+- [Metrics and Evaluation](#metrics-and-evaluation)
+- [Handling Homographs](#handling-homographs)
+- [Limitations](#limitations)
+- [License and Credits](#license-and-credits)
 
 ---
 
-## Structure du dépôt
+## Repository Structure
 
 ```
 Lexophon/
 ├── Data/
 │   ├── Raw/
-│   │   ├── cmudict-0.7b            # dictionnaire CMU d'origine
-│   │   ├── cmudict-0.7b.phones     # catégories de phonèmes
-│   │   └── cmudict-0.7b.symbols    # liste des symboles
+│   │   ├── cmudict-0.7b            # original CMU dictionary
+│   │   ├── cmudict-0.7b.phones     # phoneme categories
+│   │   └── cmudict-0.7b.symbols    # symbol list
 │   └── Clean/
-│       ├── Dictionary.csv          # paires (English, Phonetic) nettoyées
-│       └── Homographs.json         # mots ayant plusieurs prononciations valides
+│       ├── Dictionary.csv          # cleaned (English, Phonetic) pairs
+│       └── Homographs.json         # words with multiple valid pronunciations
 ├── Notebooks/
-│   ├── Pre-Processing.ipynb        # nettoyage et analyse des données
-│   ├── Modeling.ipynb              # entraînement des modèles A et B
-│   └── Evaluation.ipynb            # évaluation finale et analyse d'erreurs
+│   ├── Pre-Processing.ipynb        # data cleaning and exploratory analysis
+│   ├── Modeling.ipynb              # training Models A and B
+│   └── Evaluation.ipynb            # final evaluation and error analysis
 ├── requirements.txt
 └── README.md
 ```
 
-Les dossiers et fichiers suivants sont **générés** lors de l'exécution des notebooks (ils ne sont pas versionnés dans le dépôt) :
+The following directories and files are **generated** during notebook execution (they are not tracked in the git repository):
 
-- `Data/Clean/mappings.json`, `train.csv`, `val.csv`, `test.csv` (créés par `Modeling.ipynb`)
-- `Models/` : poids des encodeurs et décodeurs (créés par `Modeling.ipynb`)
+- `Data/Clean/mappings.json`, `train.csv`, `val.csv`, `test.csv` (created by `Modeling.ipynb`)
+- `Models/`: saved weights for encoders and decoders (created by `Modeling.ipynb`)
 
 ---
 
-## Données
+## Data
 
-Les données proviennent du **CMU Pronouncing Dictionary (cmudict-0.7b)**.
+The dataset is derived from the **CMU Pronouncing Dictionary (cmudict-0.7b)**.
 
-- `Dictionary.csv` contient deux colonnes : `English` (le mot) et `Phonetic` (phonèmes séparés par des espaces, avec marques d'accent 0/1/2).
-- Environ 134 000 lignes après nettoyage.
-- Les variantes de prononciation de CMUdict (suffixe `(2)`, `(3)`, etc.) sont conservées comme lignes distinctes pour le même mot.
-- `Homographs.json` associe chaque mot à la liste de ses prononciations distinctes, par exemple :
+- `Dictionary.csv` contains two columns: `English` (the word) and `Phonetic` (space-separated phonemes with stress markers 0/1/2).
+- Approximately 134,000 rows after cleaning.
+- CMUdict pronunciation variants (suffixes like `(2)`, `(3)`, etc.) are preserved as distinct rows for the same word.
+- `Homographs.json` maps each word to its list of valid distinct pronunciations, for example:
 
 ```json
 {
@@ -74,48 +74,48 @@ Les données proviennent du **CMU Pronouncing Dictionary (cmudict-0.7b)**.
 
 ## Pipeline
 
-### 1. Pré-traitement (`Pre-Processing.ipynb`)
+### 1. Pre-Processing (`Pre-Processing.ipynb`)
 
-- Lecture du fichier `cmudict-0.7b` (encodage `latin-1`).
-- Suppression des commentaires (lignes commençant par `;;;`).
-- Suppression du suffixe de variante `(n)` et exclusion des entrées ne commençant pas par une lettre.
-- Export vers `Dictionary.csv`.
-- Extraction des homographes vers `Homographs.json`.
-- Graphiques descriptifs : nombre de lignes, valeurs manquantes, longueur moyenne des mots et des séquences de phonèmes, répartition par lettre initiale.
+- Reads `cmudict-0.7b` (`latin-1` encoding).
+- Strips comment lines (starting with `;;;`).
+- Removes variant suffixes (`(n)`) and excludes entries that do not start with a letter.
+- Exports to `Dictionary.csv`.
+- Extracts homographs to `Homographs.json`.
+- Visual exploration: row counts, missing values, mean word and phoneme sequence lengths, distribution by initial letter.
 
-### 2. Modélisation (`Modeling.ipynb`)
+### 2. Modeling (`Modeling.ipynb`)
 
-- **Vocabulaires** : caractères (en minuscules) pour l'entrée, phonèmes accentués pour la sortie. Jetons spéciaux : `<pad>=0`, `<sos>=1`, `<eos>=2`.
-- **Découpage** train / validation / test (80 % / 10 % / 10 %) effectué **par mot unique** et non par ligne, avec stratification approximative sur la longueur des mots. Ainsi, les différentes prononciations d'un même mot ne fuient jamais d'un ensemble à l'autre.
-- **Hyperparamètres principaux** : embeddings de dimension 256, 256 unités par direction pour l'encodeur BiLSTM, taille de lot 64, jusqu'à 40 époques, optimiseur Adam (`1e-3`).
-- **Entraînement** : *teacher forcing* à 0,5, écrêtage du gradient (norme globale 1,0), décroissance du taux d'apprentissage sur plateau, arrêt anticipé sur le PER de validation (patience 5), conservation du meilleur point de contrôle.
-- **Décodage** : glouton (*greedy*) pendant l'entraînement, **beam search** (largeur 4, normalisation par la longueur) pour l'évaluation finale.
-- **Analyse** : courbes d'apprentissage, tableau d'ablation, analyse des pires erreurs, carte de chaleur de l'attention (par exemple sur le mot `though`).
+- **Vocabularies**: lowercased characters for the input, stressed phonemes for the output. Special tokens: `<pad>=0`, `<sos>=1`, `<eos>=2`.
+- **Train / Val / Test Split** (80% / 10% / 10%) performed **by unique word** rather than row-by-row, with approximate stratification on word length. This guarantees that alternate pronunciations of the same word never leak across splits.
+- **Key Hyperparameters**: embedding dimension of 256, 256 units per direction for the BiLSTM encoder, batch size of 64, up to 40 epochs, Adam optimizer (`1e-3`).
+- **Training**: teacher forcing at 0.5, gradient clipping (global norm 1.0), ReduceLROnPlateau learning rate decay, early stopping on validation PER (patience 5), best checkpoint saving.
+- **Decoding**: greedy decoding during validation/training, **beam search** (width 4, length normalization) for final evaluation.
+- **Analysis**: training curves, ablation table, worst-case error analysis, attention heatmaps (e.g. for the word `though`).
 
-### 3. Évaluation (`Evaluation.ipynb`)
+### 3. Evaluation (`Evaluation.ipynb`)
 
-- Recharge les poids depuis `Models/` (aucun réentraînement).
-- Compare trois configurations : sans attention, attention + glouton, attention + beam search (largeur 4).
-- Score les homographes de manière tolérante (voir plus bas).
-- Produit les graphiques de résultats, la distribution des erreurs et la comparaison homographes / mots réguliers.
+- Reloads weights from `Models/` (no retraining required).
+- Compares three configurations: without attention, attention + greedy, attention + beam search (width 4).
+- Evaluates homographs tolerantly (see below).
+- Produces performance charts, error distributions, and homograph vs. regular word breakdowns.
 
 ---
 
 ## Installation
 
-Prérequis : Python 3.10 ou supérieur recommandé.
+Prerequisites: Python 3.10 or higher recommended.
 
 ```bash
 git clone https://github.com/Hvllvix/Lexophon.git
 cd Lexophon
 
 python -m venv .venv
-source .venv/bin/activate        # Windows : .venv\Scripts\activate
+source .venv/bin/activate        # On Windows: .venv\Scripts\activate
 
 pip install -r requirements.txt
 ```
 
-Dépendances utilisées par les notebooks (à reporter dans `requirements.txt`) :
+Dependencies used by the notebooks (included in `requirements.txt`):
 
 ```
 numpy
@@ -127,61 +127,61 @@ jupyter
 
 ---
 
-## Utilisation
+## Usage
 
-Exécutez les notebooks **dans l'ordre**, depuis le dossier `Notebooks/` (les chemins sont relatifs) :
+Run the notebooks **in sequential order** from the `Notebooks/` directory (paths are relative):
 
 ```bash
 cd Notebooks
 jupyter notebook
 ```
 
-1. `Pre-Processing.ipynb` : régénère `Dictionary.csv` et `Homographs.json` à partir des données brutes.
-2. `Modeling.ipynb` : construit les vocabulaires, découpe les données, entraîne les modèles A et B et sauvegarde les poids dans `Models/`.
-3. `Evaluation.ipynb` : calcule les métriques finales sur le jeu de test.
+1. `Pre-Processing.ipynb`: regenerates `Dictionary.csv` and `Homographs.json` from the raw data.
+2. `Modeling.ipynb`: builds vocabularies, splits data, trains Models A and B, and saves checkpoints to `Models/`.
+3. `Evaluation.ipynb`: computes final metrics and plots on the test set.
 
-> Remarque : le graine aléatoire est fixée à `205` partout pour assurer la reproductibilité.
-
----
-
-## Métriques et évaluation
-
-- **PER** (*Phoneme Error Rate*) : distance de Levenshtein entre la prédiction et la référence, divisée par la longueur de la référence. Plus c'est bas, mieux c'est.
-- **WER** (*Word Error Rate*) : proportion de mots dont la prononciation prédite n'est pas exactement correcte. Plus c'est bas, mieux c'est.
-
-Le tableau d'ablation du notebook compare :
-
-| Configuration | Rôle |
-|---------------|------|
-| Seq2Seq (sans attention) | Valeur « avant » |
-| Seq2Seq + attention (glouton) | Apport de l'attention seule |
-| Seq2Seq + attention (beam = 4) | Apport du beam search en plus |
-
-Les valeurs chiffrées s'obtiennent en exécutant `Evaluation.ipynb`.
+> Note: The random seed is fixed to `205` across all notebooks for full reproducibility.
 
 ---
 
-## Gestion des homographes
+## Metrics and Evaluation
 
-Un mot peut avoir plusieurs prononciations valides (par exemple `ABBE`). Pour ne pas pénaliser à tort un modèle qui prédit une lecture correcte mais différente de la ligne de référence :
+- **PER** (*Phoneme Error Rate*): Levenshtein edit distance between predicted and reference phoneme sequences, normalized by reference length. Lower is better.
+- **WER** (*Word Error Rate*): percentage of words whose predicted phoneme sequence does not match the reference exactly. Lower is better.
 
-- **À l'entraînement** : chaque prononciation reste un exemple distinct, le modèle voit donc toutes les variantes.
-- **Au test** : chaque mot n'est évalué qu'une seule fois, contre l'ensemble de ses prononciations valides.
-  - Le **WER** considère la prédiction correcte si elle égale *n'importe quelle* prononciation valide.
-  - Le **PER** utilise la distance à la prononciation valide *la plus proche*.
+The ablation table compares:
 
----
+| Configuration | Role |
+|---|---|
+| Seq2Seq (without attention) | Baseline ("before") |
+| Seq2Seq + attention (greedy) | Impact of attention mechanism alone |
+| Seq2Seq + attention (beam = 4) | Added benefit of beam search decoding |
 
-## Limites
-
-- Le modèle traite chaque mot **isolément** : il ne choisit pas la prononciation selon le contexte de la phrase (par exemple *read* au présent ou au passé).
-- Seul l'anglais américain (CMUdict) est couvert, avec des phonèmes au format ARPAbet.
-- Les mots rares, les noms propres et les mots étrangers restent les cas les plus difficiles.
+Quantitative results are computed by running `Evaluation.ipynb`.
 
 ---
 
-## Licence et crédits
+## Handling Homographs
 
-- Dictionnaire de prononciation : [CMU Pronouncing Dictionary](http://www.speech.cs.cmu.edu/cgi-bin/cmudict), Carnegie Mellon University.
-- Mécanisme d'attention : Bahdanau, Cho et Bengio, *Neural Machine Translation by Jointly Learning to Align and Translate* (2014).
-- Licence du projet : à préciser (ajoutez un fichier `LICENSE`).
+A word may have multiple valid pronunciations (e.g. `ABBE`). To avoid unfairly penalizing a model that predicts a valid pronunciation that simply differs from the primary reference row:
+
+- **During Training**: each pronunciation remains an independent training example so the model learns all valid forms.
+- **During Testing**: each word is evaluated once against the set of all its valid pronunciations.
+  - **WER** counts the prediction as correct if it matches *any* valid pronunciation.
+  - **PER** measures edit distance against the *closest* valid pronunciation.
+
+---
+
+## Limitations
+
+- The model operates at the **word level in isolation**: it cannot disambiguate pronunciations based on sentence context (e.g., distinguishing past vs. present tense of *read*).
+- Covers General American English (CMUdict) using ARPAbet phoneme notation.
+- Rare words, foreign loanwords, and uncommon proper nouns remain challenging edge cases.
+
+---
+
+## License and Credits
+
+- Pronunciation dictionary: [CMU Pronouncing Dictionary](http://www.speech.cs.cmu.edu/cgi-bin/cmudict), Carnegie Mellon University.
+- Attention mechanism: Bahdanau, Cho, and Bengio, *Neural Machine Translation by Jointly Learning to Align and Translate* (2014).
+- License: specify in `LICENSE` file.
