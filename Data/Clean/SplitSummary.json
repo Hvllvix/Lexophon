@@ -1,0 +1,22 @@
+{
+  "Seed": 205,
+  "UniqueWords": 125696,
+  "Rows": 134298,
+  "Train": {
+    "Words": 100560,
+    "Rows": 107420
+  },
+  "Validation": {
+    "Words": 12568,
+    "Rows": 13411
+  },
+  "Test": {
+    "Words": 12568,
+    "Rows": 13467
+  },
+  "Overlap": [
+    0,
+    0,
+    0
+  ]
+}
