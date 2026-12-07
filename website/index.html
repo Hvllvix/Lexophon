@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c1018">
+  <title>Lexophon · G2P Laboratory</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="Shell">
+    <aside class="Rail">
+      <a class="Brand" href="#" aria-label="Lexophon">
+        <span class="BrandMark">LX</span>
+        <span>Lexophon</span>
+      </a>
+      <nav class="ModeNav" aria-label="Lookup mode">
+        <button class="Mode Active" type="button" data-mode="dictionary">
+          <span class="ModeIcon">01</span>
+          <span><strong>Dictionary</strong><small>Verified readings</small></span>
+        </button>
+        <button class="Mode" type="button" data-mode="model">
+          <span class="ModeIcon">02</span>
+          <span><strong>Model</strong><small>Attentive prediction</small></span>
+        </button>
+      </nav>
+      <div class="RailFooter">
+        <span class="Pulse"></span>
+        <div><b>Corpus online</b><small id="CorpusStatus">CMUdict 0.7b</small></div>
+      </div>
+    </aside>
+
+    <section class="Workspace">
+      <header class="Topbar">
+        <div>
+          <p>Grapheme → phoneme laboratory</p>
+          <h1 id="PageTitle">Dictionary lookup</h1>
+        </div>
+        <div class="SplitStats">
+          <span><b id="WordCount">125,696</b><small>words</small></span>
+          <span><b id="RowCount">134,298</b><small>rows</small></span>
+        </div>
+      </header>
+
+      <section class="ContentGrid">
+        <div class="SearchPanel">
+          <label for="WordInput">Enter a word</label>
+          <div class="SearchField">
+            <input id="WordInput" type="text" value="though" maxlength="40" autocomplete="off" spellcheck="false">
+            <button id="RunButton" type="button" aria-label="Run lookup"><span>↗</span></button>
+          </div>
+
+          <div class="SampleRow">
+            <span>Try</span>
+            <button type="button" data-word="though">though</button>
+            <button type="button" data-word="read">read</button>
+            <button type="button" data-word="phonetic">phonetic</button>
+            <button type="button" data-word="system">system</button>
+          </div>
+
+          <div class="ProbabilityCard">
+            <div class="Ring" id="ProbabilityRing" style="--percent: 62%">
+              <span id="ProbabilityValue">62%</span>
+            </div>
+            <div>
+              <p>Multiple-reading probability</p>
+              <strong id="ProbabilityLabel">likely homograph</strong>
+            </div>
+          </div>
+        </div>
+
+        <article class="ResultPanel">
+          <div class="ResultHead">
+            <span id="ResultMode">Verified output</span>
+            <b id="ResultState">CMUdict match</b>
+          </div>
+          <div class="ResultWord" id="ResultWord">THOUGH</div>
+          <div class="PhoneStage">
+            <span class="StageLabel">ARPABET</span>
+            <div class="PhoneList" id="ResultPhones">DH OW1</div>
+          </div>
+          <div class="InputMap" id="LetterMap"></div>
+        </article>
+
+        <aside class="InfoPanel">
+          <div class="InfoBlock">
+            <span>Architecture</span>
+            <strong>Bahdanau Seq2Seq</strong>
+            <small>Bidirectional LSTM encoder</small>
+          </div>
+          <div class="InfoBlock">
+            <span>Decoding</span>
+            <strong>Greedy</strong>
+            <small id="DecodeDetail">Homograph-aware result</small>
+          </div>
+          <div class="MetricBlock">
+            <span>Test PER</span>
+            <strong id="TestPER">—</strong>
+          </div>
+          <div class="MetricBlock">
+            <span>Test WER</span>
+            <strong id="TestWER">—</strong>
+          </div>
+        </aside>
+      </section>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
