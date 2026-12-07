@@ -2,112 +2,97 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0c1018">
-  <title>Lexophon · G2P Laboratory</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f7f8">
+  <meta name="description" content="Explore English pronunciation with Lexophon, a grapheme-to-phoneme model trained on CMUdict.">
+  <title>Lexophon — Pronunciation lab</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main class="Shell">
-    <aside class="Rail">
-      <a class="Brand" href="#" aria-label="Lexophon">
-        <span class="BrandMark">LX</span>
+  <div class="App">
+    <header class="Topbar">
+      <a class="Brand" href="#" aria-label="Lexophon home">
+        <span class="BrandMark" aria-hidden="true">L</span>
         <span>Lexophon</span>
       </a>
-      <nav class="ModeNav" aria-label="Lookup mode">
-        <button class="Mode Active" type="button" data-mode="dictionary">
-          <span class="ModeIcon">01</span>
-          <span><strong>Dictionary</strong><small>Verified readings</small></span>
-        </button>
-        <button class="Mode" type="button" data-mode="model">
-          <span class="ModeIcon">02</span>
-          <span><strong>Model</strong><small>Attentive prediction</small></span>
-        </button>
-      </nav>
-      <div class="RailFooter">
-        <span class="Pulse"></span>
-        <div><b>Corpus online</b><small id="CorpusStatus">CMUdict 0.7b</small></div>
+      <div class="TopbarMeta">
+        <span class="StatusDot" aria-hidden="true"></span>
+        <span>English pronunciation lab</span>
       </div>
-    </aside>
+    </header>
 
-    <section class="Workspace">
-      <header class="Topbar">
+    <main>
+      <section class="Intro" aria-labelledby="PageTitle">
         <div>
-          <p>Grapheme → phoneme laboratory</p>
-          <h1 id="PageTitle">Dictionary lookup</h1>
+          <p class="Eyebrow">Grapheme to phoneme</p>
+          <h1 id="PageTitle">See how a word sounds.</h1>
         </div>
-        <div class="SplitStats">
-          <span><b id="WordCount">125,696</b><small>words</small></span>
-          <span><b id="RowCount">134,298</b><small>rows</small></span>
-        </div>
-      </header>
-
-      <section class="ContentGrid">
-        <div class="SearchPanel">
-          <label for="WordInput">Enter a word</label>
-          <div class="SearchField">
-            <input id="WordInput" type="text" value="though" maxlength="40" autocomplete="off" spellcheck="false">
-            <button id="RunButton" type="button" aria-label="Run lookup"><span>↗</span></button>
-          </div>
-
-          <div class="SampleRow">
-            <span>Try</span>
-            <button type="button" data-word="though">though</button>
-            <button type="button" data-word="read">read</button>
-            <button type="button" data-word="phonetic">phonetic</button>
-            <button type="button" data-word="system">system</button>
-          </div>
-
-          <div class="ProbabilityCard">
-            <div class="Ring" id="ProbabilityRing" style="--percent: 62%">
-              <span id="ProbabilityValue">62%</span>
-            </div>
-            <div>
-              <p>Multiple-reading probability</p>
-              <strong id="ProbabilityLabel">likely homograph</strong>
-            </div>
-          </div>
-        </div>
-
-        <article class="ResultPanel">
-          <div class="ResultHead">
-            <span id="ResultMode">Verified output</span>
-            <b id="ResultState">CMUdict match</b>
-          </div>
-          <div class="ResultWord" id="ResultWord">THOUGH</div>
-          <div class="PhoneStage">
-            <span class="StageLabel">ARPABET</span>
-            <div class="PhoneList" id="ResultPhones">DH OW1</div>
-          </div>
-          <div class="InputMap" id="LetterMap"></div>
-        </article>
-
-        <aside class="InfoPanel">
-          <div class="InfoBlock">
-            <span>Architecture</span>
-            <strong>Bahdanau Seq2Seq</strong>
-            <small>Bidirectional LSTM encoder</small>
-          </div>
-          <div class="InfoBlock">
-            <span>Decoding</span>
-            <strong>Greedy</strong>
-            <small id="DecodeDetail">Homograph-aware result</small>
-          </div>
-          <div class="MetricBlock">
-            <span>Test PER</span>
-            <strong id="TestPER">—</strong>
-          </div>
-          <div class="MetricBlock">
-            <span>Test WER</span>
-            <strong id="TestWER">—</strong>
-          </div>
-        </aside>
+        <p class="IntroCopy">Explore dictionary pronunciations or hear a prediction from the trained model.</p>
       </section>
-    </section>
-  </main>
+
+      <section class="Workbench" aria-label="Pronunciation lookup">
+        <aside class="Controls">
+          <div class="ModeSwitch" role="group" aria-label="Pronunciation source">
+            <button class="Mode Active" type="button" data-mode="dictionary" aria-pressed="true">Dictionary</button>
+            <button class="Mode" type="button" data-mode="model" aria-pressed="false">Model</button>
+          </div>
+
+          <form id="LookupForm" class="LookupForm">
+            <label for="WordInput">Word to pronounce</label>
+            <div class="SearchField">
+              <input id="WordInput" type="text" value="though" maxlength="40" autocomplete="off" spellcheck="false" autocapitalize="none" aria-describedby="WordHelp">
+              <button id="RunButton" type="submit" aria-label="Find pronunciation">
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+            <p class="FieldHelp" id="WordHelp">Use letters A–Z. Press Enter to look up.</p>
+          </form>
+
+          <section class="Probability" aria-labelledby="ProbabilityTitle">
+            <div class="ProbabilityHeader">
+              <div>
+                <h2 id="ProbabilityTitle">Multiple readings</h2>
+                <p id="ProbabilityDescription">Probability for this spelling</p>
+              </div>
+              <span class="ProbabilityValue" id="ProbabilityValue">—</span>
+            </div>
+            <div class="ProbabilityTrack" id="ProbabilityTrack" role="meter" aria-label="Probability of multiple pronunciations" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="ProbabilityFill"></span>
+            </div>
+          </section>
+
+          <p class="CorpusNote"><span id="WordCount">125,696</span> dictionary headwords <span aria-hidden="true">·</span> CMUdict</p>
+        </aside>
+
+        <article class="Output" id="OutputPanel" aria-busy="false">
+          <div class="OutputTop">
+            <span class="OutputLabel" id="ResultMode">Dictionary pronunciation</span>
+            <span class="ResultState" id="ResultState">Ready</span>
+          </div>
+          <div class="Spelling" id="ResultWord">THOUGH</div>
+          <div class="Pronunciation">
+            <span class="PronunciationLabel">IPA pronunciation</span>
+            <div class="PronunciationList" id="PronunciationList" aria-live="polite">
+              <div class="PronunciationEntry">
+                <span class="Ipa">/ˈðoʊ/</span>
+                <span class="Arpa">DH OW1</span>
+              </div>
+            </div>
+          </div>
+          <button class="ModelHint" id="TryModelButton" type="button" hidden>Try a model prediction <span aria-hidden="true">→</span></button>
+          <div class="OutputFoot">
+            <span>Original CMU notation</span>
+            <span>ARPAbet <span class="FootDivider" aria-hidden="true">·</span> stress marked</span>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <footer class="Footer">
+      <span>Lexophon</span>
+      <span>American English <span aria-hidden="true">·</span> ARPAbet → IPA</span>
+    </footer>
+  </div>
   <script src="app.js"></script>
 </body>
 </html>

@@ -1,162 +1,225 @@
 const ModeButtons = document.querySelectorAll(".Mode");
 const WordInput = document.querySelector("#WordInput");
+const LookupForm = document.querySelector("#LookupForm");
 const RunButton = document.querySelector("#RunButton");
 const ResultWord = document.querySelector("#ResultWord");
-const ResultPhones = document.querySelector("#ResultPhones");
+const PronunciationList = document.querySelector("#PronunciationList");
 const ResultState = document.querySelector("#ResultState");
 const ResultMode = document.querySelector("#ResultMode");
-const LetterMap = document.querySelector("#LetterMap");
-const ProbabilityRing = document.querySelector("#ProbabilityRing");
+const OutputPanel = document.querySelector("#OutputPanel");
 const ProbabilityValue = document.querySelector("#ProbabilityValue");
-const ProbabilityLabel = document.querySelector("#ProbabilityLabel");
-const PageTitle = document.querySelector("#PageTitle");
+const ProbabilityDescription = document.querySelector("#ProbabilityDescription");
+const ProbabilityTrack = document.querySelector("#ProbabilityTrack");
+const ProbabilityFill = document.querySelector("#ProbabilityFill");
+const TryModelButton = document.querySelector("#TryModelButton");
+
+const ApiRoot = "http://127.0.0.1:8765";
+const IpaMap = {
+  AA: "ɑ", AE: "æ", AH: "ʌ", AO: "ɔ", AW: "aʊ", AY: "aɪ", B: "b", CH: "tʃ",
+  D: "d", DH: "ð", EH: "ɛ", ER: "ɝ", EY: "eɪ", F: "f", G: "ɡ", HH: "h",
+  IH: "ɪ", IY: "i", JH: "dʒ", K: "k", L: "l", M: "m", N: "n", NG: "ŋ",
+  OW: "oʊ", OY: "ɔɪ", P: "p", R: "ɹ", S: "s", SH: "ʃ", T: "t", TH: "θ",
+  UH: "ʊ", UW: "u", V: "v", W: "w", Y: "j", Z: "z", ZH: "ʒ",
+};
+const Vowels = new Set(["AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY", "OW", "OY", "UH", "UW"]);
 
 let ActiveMode = "dictionary";
 let Dictionary = new Map();
 let Homographs = {};
-let Predictions = new Map();
-let HomographProbabilities = new Map();
+let LookupId = 0;
 
-function RenderLetters(word) {
-  LetterMap.replaceChildren(...[...word.toLowerCase()].map((letter, index) => {
-    const item = document.createElement("i");
-    item.textContent = letter;
-    item.style.animationDelay = `${index * 18}ms`;
-    return item;
+function SetState(Text, IsError = false) {
+  ResultState.textContent = Text;
+  ResultState.classList.toggle("Error", IsError);
+}
+
+function SetBusy(IsBusy) {
+  OutputPanel.setAttribute("aria-busy", String(IsBusy));
+  RunButton.disabled = IsBusy;
+}
+
+function SetProbability(Probability, Description) {
+  if (typeof Probability !== "number" || !Number.isFinite(Probability)) {
+    ProbabilityValue.textContent = "—";
+    ProbabilityDescription.textContent = Description;
+    ProbabilityTrack.setAttribute("aria-valuenow", "0");
+    ProbabilityFill.style.width = "0%";
+    return;
+  }
+  const Percent = Math.round(Math.max(0, Math.min(1, Probability)) * 100);
+  ProbabilityValue.textContent = `${Percent}%`;
+  ProbabilityDescription.textContent = Description;
+  ProbabilityTrack.setAttribute("aria-valuenow", String(Percent));
+  ProbabilityFill.style.width = `${Percent}%`;
+}
+
+function ConvertToIpa(Sequence) {
+  const Tokens = Sequence.trim().split(/\s+/).filter(Boolean).map((Token) => {
+    const Match = Token.match(/^([A-Z]+)([012]?)$/);
+    if (!Match || !(Match[1] in IpaMap)) throw new Error(`Unsupported ARPAbet phone: ${Token}`);
+    const [, Base, Stress] = Match;
+    let Symbol = IpaMap[Base];
+    if (Base === "AH" && Stress === "0") Symbol = "ə";
+    if (Base === "ER" && Stress === "0") Symbol = "ɚ";
+    return { Base, Stress, Symbol };
+  });
+
+  const StressBefore = new Map();
+  let PreviousNucleus = -1;
+  Tokens.forEach((Token, Index) => {
+    if (!Vowels.has(Token.Base)) return;
+    if (Token.Stress === "1" || Token.Stress === "2") {
+      const Onset = Math.min(PreviousNucleus + 1, Index);
+      StressBefore.set(Onset, Token.Stress === "1" ? "ˈ" : "ˌ");
+    }
+    PreviousNucleus = Index;
+  });
+
+  return `/${Tokens.map((Token, Index) => `${StressBefore.get(Index) || ""}${Token.Symbol}`).join("")}/`;
+}
+
+function RenderPronunciations(Entries) {
+  PronunciationList.replaceChildren(...Entries.map((Entry) => {
+    const Container = document.createElement("div");
+    Container.className = "PronunciationEntry";
+    const Ipa = document.createElement("span");
+    Ipa.className = "Ipa";
+    Ipa.textContent = Entry.Ipa;
+    const Arpa = document.createElement("span");
+    Arpa.className = "Arpa";
+    Arpa.textContent = Entry.Arpabet;
+    Container.append(Ipa, Arpa);
+    return Container;
   }));
 }
 
-function SetProbability(probability) {
-  const percent = Math.round(probability * 100);
-  ProbabilityRing.style.setProperty("--percent", `${percent}%`);
-  ProbabilityValue.textContent = `${percent}%`;
-  ProbabilityLabel.textContent = percent >= 65 ? "likely homograph" : percent >= 35 ? "possible homograph" : "likely single reading";
-}
-
 async function LoadData() {
-  const [DictionaryResponse, HomographResponse, SummaryResponse, PredictionResponse, MetricResponse, ProbabilityResponse] = await Promise.all([
+  const [DictionaryResponse, HomographResponse, SummaryResponse] = await Promise.all([
     fetch("../Data/Clean/Dictionary.csv"),
     fetch("../Data/Clean/Homographs.json"),
     fetch("../Data/Clean/SplitSummary.json"),
-    fetch("../Models/LexophonPredictions.json").catch(() => null),
-    fetch("../Models/LexophonMetrics.json").catch(() => null),
-    fetch("../Models/LexophonProbabilities.json").catch(() => null),
   ]);
-  const csv = await DictionaryResponse.text();
-  Homographs = await HomographResponse.json();
-  const Summary = await SummaryResponse.json();
+  if (!DictionaryResponse.ok || !HomographResponse.ok || !SummaryResponse.ok) {
+    throw new Error("Could not load the dictionary data files.");
+  }
+  const [Csv, HomographData, Summary] = await Promise.all([
+    DictionaryResponse.text(),
+    HomographResponse.json(),
+    SummaryResponse.json(),
+  ]);
+  Homographs = HomographData;
   document.querySelector("#WordCount").textContent = Summary.UniqueWords.toLocaleString();
-  document.querySelector("#RowCount").textContent = Summary.Rows.toLocaleString();
-
-  csv.split(/\r?\n/).slice(1).forEach((line) => {
-    const separator = line.indexOf(",");
-    if (separator > 0) {
-      const word = line.slice(0, separator).toUpperCase();
-      const phonetic = line.slice(separator + 1).replace(/^"|"$/g, "");
-      if (!Dictionary.has(word)) Dictionary.set(word, []);
-      Dictionary.get(word).push(phonetic);
-    }
+  Csv.split(/\r?\n/).slice(1).forEach((Line) => {
+    const Separator = Line.indexOf(",");
+    if (Separator <= 0) return;
+    const Word = Line.slice(0, Separator).toUpperCase();
+    const Phones = Line.slice(Separator + 1).replace(/^"|"$/g, "");
+    if (!Dictionary.has(Word)) Dictionary.set(Word, []);
+    if (!Dictionary.get(Word).includes(Phones)) Dictionary.get(Word).push(Phones);
   });
-
-  if (PredictionResponse && PredictionResponse.ok) {
-    const rows = await PredictionResponse.json();
-    rows.forEach((row) => {
-      Predictions.set(row.Word.toUpperCase(), row);
-      if (typeof row.HomographProbability === "number") HomographProbabilities.set(row.Word.toUpperCase(), row.HomographProbability);
-    });
-  }
-  if (ProbabilityResponse && ProbabilityResponse.ok) {
-    const rows = await ProbabilityResponse.json();
-    rows.forEach((row) => HomographProbabilities.set(row.Word.toUpperCase(), row.Probability));
-  }
-  if (MetricResponse && MetricResponse.ok) {
-    const metrics = await MetricResponse.json();
-    document.querySelector("#TestPER").textContent = metrics.PER.toFixed(3);
-    document.querySelector("#TestWER").textContent = metrics.WER.toFixed(3);
-  }
-  RunLookup();
+  await RunLookup();
 }
 
-const IpaMap = {
-  "AA":"ɑ","AE":"æ","AH":"ʌ","AO":"ɔ","AW":"aʊ","AY":"aɪ","B":"b","CH":"tʃ","D":"d","DH":"ð",
-  "EH":"ɛ","ER":"ɝ","EY":"eɪ","F":"f","G":"g","HH":"h","IH":"ɪ","IY":"i","JH":"dʒ","K":"k",
-  "L":"l","M":"m","N":"n","NG":"ŋ","OW":"oʊ","OY":"ɔɪ","P":"p","R":"r","S":"s","SH":"ʃ",
-  "T":"t","TH":"θ","UH":"ʊ","UW":"u","V":"v","W":"w","Y":"j","Z":"z","ZH":"ʒ"
-};
-
-function RenderIpa(sequence) {
-  return sequence.split(/\s+/).map((token) => {
-    const base = Object.keys(IpaMap).find((key) => token.startsWith(key));
-    if (!base) return token;
-    let symbol = IpaMap[base];
-    const stress = token.slice(base.length);
-    if (stress === "1") symbol = "ˈ" + symbol;
-    if (stress === "2") symbol = "ˌ" + symbol;
-    return symbol;
-  }).join(" ");
+async function LoadProbability(Word, CurrentId) {
+  try {
+    const Response = await fetch(`${ApiRoot}/probability?word=${encodeURIComponent(Word)}`);
+    if (!Response.ok) throw new Error("The probability service is unavailable.");
+    const Result = await Response.json();
+    if (CurrentId !== LookupId) return;
+    SetProbability(Result.HomographProbability, "Probability of multiple readings");
+  } catch {
+    if (CurrentId === LookupId) SetProbability(null, "Start the model server for an estimate");
+  }
 }
 
-function RunLookup() {
-  const word = WordInput.value.trim().toUpperCase();
-  if (!word) {
-    ResultWord.textContent = "—";
-    ResultPhones.textContent = "Enter a word";
-    ResultState.textContent = "Waiting";
-    SetProbability(0);
-    RenderLetters("");
+async function RunLookup() {
+  const CurrentId = ++LookupId;
+  const Word = WordInput.value.trim().toUpperCase();
+  TryModelButton.hidden = true;
+  ResultWord.textContent = Word || "—";
+  SetProbability(null, "Probability for this spelling");
+  if (!Word) {
+    RenderPronunciations([]);
+    SetState("Waiting");
+    SetBusy(false);
     return;
   }
 
-  RenderLetters(word);
-  ResultWord.textContent = word;
-
   if (ActiveMode === "dictionary") {
-    const readings = Dictionary.get(word) || Homographs[word] || [];
-    ResultPhones.textContent = readings.length ? readings.join("  /  ") : "No verified reading";
-    ResultMode.textContent = "Verified output";
-    ResultState.textContent = readings.length ? (Homographs[word] ? "Homograph" : "CMUdict match") : "Out of corpus";
-  } else {
-    fetch(`http://127.0.0.1:8765/predict?word=${encodeURIComponent(word)}`)
-      .then((response) => response.ok ? response.json() : Promise.reject(response))
-      .then((result) => {
-        ResultPhones.innerHTML = `<span>${result.Ipa}</span><small>${result.Arpabet}</small>`;
-        ResultMode.textContent = "Attentive output";
-        ResultState.textContent = "Live beam model";
-      })
-      .catch(() => {
-        ResultPhones.textContent = "Start the local model server";
-        ResultMode.textContent = "Attentive output";
-        ResultState.textContent = "Server offline";
-      });
+    const Readings = Dictionary.get(Word) || Homographs[Word] || [];
+    if (Readings.length) {
+      try {
+        RenderPronunciations(Readings.map((Arpabet) => ({ Arpabet, Ipa: ConvertToIpa(Arpabet) })));
+        SetState(Homographs[Word] ? "Multiple readings" : "Dictionary match");
+        ResultMode.textContent = "Dictionary pronunciation";
+      } catch (Error) {
+        RenderPronunciations([]);
+        SetState("Invalid dictionary phone", true);
+        console.error(Error);
+      }
+    } else {
+      RenderPronunciations([]);
+      SetState("Not in dictionary");
+      ResultMode.textContent = "No dictionary match";
+      TryModelButton.hidden = false;
+    }
+    SetBusy(false);
+    LoadProbability(Word, CurrentId);
+    return;
   }
 
-  const probability = HomographProbabilities.get(word) ??
-    (Homographs[word] ? 0.62 : 0.08);
-  SetProbability(probability);
+  SetBusy(true);
+  SetState("Predicting…");
+  ResultMode.textContent = "Trained model prediction";
+  try {
+    const Response = await fetch(`${ApiRoot}/predict?word=${encodeURIComponent(Word)}`);
+    if (!Response.ok) {
+      const ErrorResult = await Response.json();
+      throw new Error(ErrorResult.Error || "Model prediction failed.");
+    }
+    const Result = await Response.json();
+    if (CurrentId !== LookupId) return;
+    RenderPronunciations([{ Ipa: Result.Ipa, Arpabet: Result.Arpabet }]);
+    SetState("Prediction ready");
+    SetProbability(Result.HomographProbability, "Probability of multiple readings");
+  } catch (Error) {
+    if (CurrentId !== LookupId) return;
+    RenderPronunciations([]);
+    SetState("Model server offline", true);
+    ResultMode.textContent = "Prediction unavailable";
+    ProbabilityDescription.textContent = "Start the model server for an estimate";
+    console.error(Error);
+  } finally {
+    if (CurrentId === LookupId) SetBusy(false);
+  }
 }
 
-ModeButtons.forEach((button) => button.addEventListener("click", () => {
-  ModeButtons.forEach((item) => item.classList.remove("Active"));
-  button.classList.add("Active");
-  ActiveMode = button.dataset.mode;
-  PageTitle.textContent = ActiveMode === "dictionary" ? "Dictionary lookup" : "Model demonstration";
-  document.querySelector("#ResultMode").textContent = ActiveMode === "dictionary" ? "Verified output" : "Attentive output";
+ModeButtons.forEach((Button) => Button.addEventListener("click", () => {
+  ActiveMode = Button.dataset.mode;
+  ModeButtons.forEach((Item) => {
+    const IsActive = Item === Button;
+    Item.classList.toggle("Active", IsActive);
+    Item.setAttribute("aria-pressed", String(IsActive));
+  });
   RunLookup();
 }));
 
-RunButton.addEventListener("click", RunLookup);
-WordInput.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") RunLookup();
+LookupForm.addEventListener("submit", (Event) => {
+  Event.preventDefault();
+  RunLookup();
 });
+
 WordInput.addEventListener("input", () => {
   WordInput.value = WordInput.value.replace(/[^a-zA-Z]/g, "");
 });
-document.querySelectorAll("[data-word]").forEach((button) => button.addEventListener("click", () => {
-  WordInput.value = button.dataset.word;
-  RunLookup();
-}));
 
-LoadData().catch((error) => {
-  ResultState.textContent = "Data unavailable";
-  console.error(error);
+TryModelButton.addEventListener("click", () => {
+  const ModelButton = [...ModeButtons].find((Button) => Button.dataset.mode === "model");
+  ModelButton.click();
+});
+
+LoadData().catch((Error) => {
+  SetState("Dictionary data unavailable", true);
+  RenderPronunciations([]);
+  console.error(Error);
 });

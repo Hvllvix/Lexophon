@@ -1,11 +1,13 @@
 """Local inference server for Lexophon."""
 
 import json
+import re
 import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import joblib
 import numpy as np
 import pandas as pd
 import tensorflow as tf
@@ -14,6 +16,9 @@ import tensorflow as tf
 Root = Path(__file__).resolve().parents[1]
 Data = Root / "Data" / "Clean"
 Models = Root / "Models"
+HomographAssets = joblib.load(Models / "LexophonHomograph.joblib")
+HomographVectorizer = HomographAssets["Vectorizer"]
+HomographClassifier = HomographAssets["Classifier"]
 
 Mappings = json.loads((Data / "Mappings.json").read_text(encoding = "utf-8"))
 CharacterMap = Mappings["CharacterMap"]
@@ -136,30 +141,46 @@ def DecodeWord(word) :
 IpaMap = {
     "AA" : "ɑ", "AE" : "æ", "AH" : "ʌ", "AO" : "ɔ", "AW" : "aʊ",
     "AY" : "aɪ", "B" : "b", "CH" : "tʃ", "D" : "d", "DH" : "ð",
-    "EH" : "ɛ", "ER" : "ɝ", "EY" : "eɪ", "F" : "f", "G" : "g",
+    "EH" : "ɛ", "ER" : "ɝ", "EY" : "eɪ", "F" : "f", "G" : "ɡ",
     "HH" : "h", "IH" : "ɪ", "IY" : "i", "JH" : "dʒ", "K" : "k",
     "L" : "l", "M" : "m", "N" : "n", "NG" : "ŋ", "OW" : "oʊ",
-    "OY" : "ɔɪ", "P" : "p", "R" : "r", "S" : "s", "SH" : "ʃ",
+    "OY" : "ɔɪ", "P" : "p", "R" : "ɹ", "S" : "s", "SH" : "ʃ",
     "T" : "t", "TH" : "θ", "UH" : "ʊ", "UW" : "u", "V" : "v",
     "W" : "w", "Y" : "j", "Z" : "z", "ZH" : "ʒ",
 }
+Vowels = {"AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY", "OW", "OY", "UH", "UW"}
 
 
 def RenderIpa(tokens) :
-    Result = []
+    Parsed = []
     for Token in tokens :
-        Match = next((symbol for symbol in sorted(IpaMap, key = len, reverse = True) if Token.startswith(symbol)), "?")
-        if Match == "?" :
-            Result.append(Token)
+        Match = re.fullmatch(r"([A-Z]+)([012]?)", Token)
+        if Match is None or Match.group(1) not in IpaMap :
+            raise ValueError(f"Unsupported ARPAbet phone: {Token}")
+        Base, Stress = Match.groups()
+        Symbol = IpaMap[Base]
+        if Base == "AH" and Stress == "0" :
+            Symbol = "ə"
+        elif Base == "ER" and Stress == "0" :
+            Symbol = "ɚ"
+        Parsed.append((Base, Stress, Symbol))
+
+    StressBefore = {}
+    PreviousNucleus = -1
+    for Index, (Base, Stress, _) in enumerate(Parsed) :
+        if Base not in Vowels :
             continue
-        Text = IpaMap[Match]
-        Stress = Token[len(Match):]
-        if Stress == "1" :
-            Text = "ˈ" + Text
-        elif Stress == "2" :
-            Text = "ˌ" + Text
-        Result.append(Text)
-    return " ".join(Result)
+        if Stress in ("1", "2") :
+            Onset = min(PreviousNucleus + 1, Index)
+            StressBefore[Onset] = "ˈ" if Stress == "1" else "ˌ"
+        PreviousNucleus = Index
+    Transcription = "".join(f"{StressBefore.get(Index, '')}{Symbol}" for Index, (_, _, Symbol) in enumerate(Parsed))
+    return f"/{Transcription}/"
+
+
+def GetHomographProbability(word) :
+    Features = HomographVectorizer.transform([word.lower()])
+    return float(HomographClassifier.predict_proba(Features)[0, 1])
 
 
 class RequestHandler(BaseHTTPRequestHandler) :
@@ -173,8 +194,9 @@ class RequestHandler(BaseHTTPRequestHandler) :
         self.wfile.write(Payload)
 
     def do_GET(self) :
-        Query = parse_qs(urlparse(self.path).query)
-        if urlparse(self.path).path != "/predict" :
+        Request = urlparse(self.path)
+        Query = parse_qs(Request.query)
+        if Request.path not in ("/predict", "/probability") :
             self.send_json(404, {"Error" : "Not found"})
             return
         Word = Query.get("word", [""])[0].strip().lower()
@@ -184,11 +206,19 @@ class RequestHandler(BaseHTTPRequestHandler) :
         if any(Character not in CharacterMap for Character in Word) :
             self.send_json(400, {"Error" : "Word contains unsupported characters"})
             return
+        Probability = GetHomographProbability(Word)
+        if Request.path == "/probability" :
+            self.send_json(200, {
+                "Word" : Word.upper(),
+                "HomographProbability" : Probability,
+            })
+            return
         Tokens = DecodeWord(Word)
         self.send_json(200, {
             "Word" : Word.upper(),
             "Arpabet" : " ".join(Tokens),
             "Ipa" : RenderIpa(Tokens),
+            "HomographProbability" : Probability,
         })
 
     def log_message(self, Format, *Arguments) :
